@@ -1,4 +1,11 @@
 ---
+- name: Refresh apt cache explicitly via IPv4
+  ansible.builtin.command: apt-get update -o Acquire::ForceIPv4=true
+  become: true
+  changed_when: false
+  tags:
+    - install_docker
+
 - name: Install required system packages
   ansible.builtin.apt:
     name:
@@ -10,41 +17,47 @@
       - apt-transport-https
       - software-properties-common
     state: present
-    update_cache: yes
     lock_timeout: 300
-    update_cache_retries: 5
-    update_cache_retry_max_delay: 12
   become: true
   tags:
     - install_docker
 
 - name: Create Docker keyrings directory
-  file:
+  ansible.builtin.file:
     path: /etc/apt/keyrings
     state: directory
     mode: '0755'
+  become: true
   tags:
     - install_docker
 
 - name: Download Docker GPG key
-  shell: |
+  ansible.builtin.shell: |
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
   args:
     creates: /etc/apt/keyrings/docker.gpg
+  become: true
   tags:
     - install_docker
 
 - name: Add Docker repository
-  shell: |
+  ansible.builtin.shell: |
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo ${UBUNTU_CODENAME}) stable" > /etc/apt/sources.list.d/docker.list
   args:
     creates: /etc/apt/sources.list.d/docker.list
+  become: true
+  tags:
+    - install_docker
+
+- name: Refresh apt cache after adding Docker repo
+  ansible.builtin.command: apt-get update -o Acquire::ForceIPv4=true
+  become: true
+  changed_when: false
   tags:
     - install_docker
 
 - name: Install Docker Engine and Compose plugin
-  apt:
-    lock_timeout: 300
+  ansible.builtin.apt:
     name:
       - docker-ce
       - docker-ce-cli
@@ -52,28 +65,31 @@
       - docker-buildx-plugin
       - docker-compose-plugin
     state: present
-    update_cache: yes
+    lock_timeout: 300
+  become: true
   tags:
     - install_docker
 
 - name: Ensure Docker service is started and enabled
-  service:
+  ansible.builtin.service:
     name: docker
     state: started
     enabled: true
+  become: true
   tags:
     - install_docker
 
 - name: Add remote user to docker group
-  user:
+  ansible.builtin.user:
     name: "{{ ansible_user }}"
     groups: docker
     append: true
+  become: true
   tags:
     - install_docker
 
 - name: Ensure project root directory exists
-  file:
+  ansible.builtin.file:
     path: "{{ project_dir }}"
     state: directory
     mode: '0755'
@@ -82,7 +98,7 @@
     - files
 
 - name: Ensure project subdirectories exist
-  file:
+  ansible.builtin.file:
     path: "{{ project_dir }}/{{ item }}"
     state: directory
     mode: '0755'
@@ -95,11 +111,11 @@
     - files
 
 - name: Clone backend, frontend and devops repositories
-  git:
+  ansible.builtin.git:
     repo: "{{ item.repo }}"
     dest: "{{ project_dir }}/{{ item.dest }}"
     version: main
-    force: yes
+    force: true
   loop:
     - { repo: "{{ backend_repo }}", dest: "backend" }
     - { repo: "{{ frontend_repo }}", dest: "frontend" }
@@ -108,7 +124,7 @@
     - clone
 
 - name: Copy deployment files to remote node
-  copy:
+  ansible.builtin.copy:
     src: "{{ item.src }}"
     dest: "{{ item.dest }}"
     mode: '0644'
@@ -126,6 +142,7 @@
     project_src: "{{ project_dir }}"
     state: present
     build: always
+  become: true
   tags:
     - start
 
@@ -133,5 +150,6 @@
   community.docker.docker_compose_v2:
     project_src: "{{ project_dir }}"
     state: absent
+  become: true
   tags:
     - stop
