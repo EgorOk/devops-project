@@ -1,14 +1,20 @@
 ---
 - name: Install required system packages
-  apt:
+  ansible.builtin.apt:
     name:
       - ca-certificates
       - curl
       - gnupg
       - git
       - python3-pip
+      - apt-transport-https
+      - software-properties-common
     state: present
     update_cache: yes
+    lock_timeout: 300
+    update_cache_retries: 5
+    update_cache_retry_max_delay: 12
+  become: true
   tags:
     - install_docker
 
@@ -38,6 +44,7 @@
 
 - name: Install Docker Engine and Compose plugin
   apt:
+    lock_timeout: 300
     name:
       - docker-ce
       - docker-ce-cli
