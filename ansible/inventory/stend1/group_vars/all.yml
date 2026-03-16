@@ -1,0 +1,5 @@
+project_dir: /home/{{ ansible_user }}/devops_project
+
+frontend_repo: "https://github.com/EgorOk/frontend-devOps.git"
+backend_repo: "https://github.com/EgorOk/backend-devOps.git"
+devops_repo: "https://github.com/EgorOk/devops-project.git"

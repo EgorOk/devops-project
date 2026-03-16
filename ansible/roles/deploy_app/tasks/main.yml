@@ -1,0 +1,130 @@
+---
+- name: Install required system packages
+  apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - git
+      - python3-pip
+    state: present
+    update_cache: yes
+  tags:
+    - install_docker
+
+- name: Create Docker keyrings directory
+  file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: '0755'
+  tags:
+    - install_docker
+
+- name: Download Docker GPG key
+  shell: |
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+  args:
+    creates: /etc/apt/keyrings/docker.gpg
+  tags:
+    - install_docker
+
+- name: Add Docker repository
+  shell: |
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo ${UBUNTU_CODENAME}) stable" > /etc/apt/sources.list.d/docker.list
+  args:
+    creates: /etc/apt/sources.list.d/docker.list
+  tags:
+    - install_docker
+
+- name: Install Docker Engine and Compose plugin
+  apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: yes
+  tags:
+    - install_docker
+
+- name: Ensure Docker service is started and enabled
+  service:
+    name: docker
+    state: started
+    enabled: true
+  tags:
+    - install_docker
+
+- name: Add remote user to docker group
+  user:
+    name: "{{ ansible_user }}"
+    groups: docker
+    append: true
+  tags:
+    - install_docker
+
+- name: Ensure project root directory exists
+  file:
+    path: "{{ project_dir }}"
+    state: directory
+    mode: '0755'
+  tags:
+    - clone
+    - files
+
+- name: Ensure project subdirectories exist
+  file:
+    path: "{{ project_dir }}/{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - backend
+    - frontend
+    - devops
+  tags:
+    - clone
+    - files
+
+- name: Clone backend, frontend and devops repositories
+  git:
+    repo: "{{ item.repo }}"
+    dest: "{{ project_dir }}/{{ item.dest }}"
+    version: main
+    force: yes
+  loop:
+    - { repo: "{{ backend_repo }}", dest: "backend" }
+    - { repo: "{{ frontend_repo }}", dest: "frontend" }
+    - { repo: "{{ devops_repo }}", dest: "devops" }
+  tags:
+    - clone
+
+- name: Copy deployment files to remote node
+  copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: '0644'
+  loop:
+    - { src: 'docker-compose.yml', dest: '{{ project_dir }}/docker-compose.yml' }
+    - { src: 'Dockerfile.backend', dest: '{{ project_dir }}/backend/Dockerfile' }
+    - { src: 'requirements.txt', dest: '{{ project_dir }}/backend/requirements.txt' }
+    - { src: 'Dockerfile.frontend', dest: '{{ project_dir }}/frontend/Dockerfile' }
+    - { src: 'nginx.conf', dest: '{{ project_dir }}/frontend/nginx.conf' }
+  tags:
+    - files
+
+- name: Start services with Docker Compose v2
+  community.docker.docker_compose_v2:
+    project_src: "{{ project_dir }}"
+    state: present
+    build: always
+  tags:
+    - start
+
+- name: Stop services with Docker Compose v2
+  community.docker.docker_compose_v2:
+    project_src: "{{ project_dir }}"
+    state: absent
+  tags:
+    - stop

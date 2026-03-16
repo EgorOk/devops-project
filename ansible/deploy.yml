@@ -1,0 +1,5 @@
+- name: Deploy microservices from Jenkins
+  hosts: webservers
+  become: true
+  roles:
+    - deploy_app
