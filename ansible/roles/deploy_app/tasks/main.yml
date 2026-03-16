@@ -116,10 +116,14 @@
     dest: "{{ project_dir }}/{{ item.dest }}"
     version: main
     force: true
+    clone: true
+    update: true
   loop:
     - { repo: "{{ backend_repo }}", dest: "backend" }
     - { repo: "{{ frontend_repo }}", dest: "frontend" }
     - { repo: "{{ devops_repo }}", dest: "devops" }
+  environment:
+    GIT_TERMINAL_PROMPT: "0"
   tags:
     - clone
 
